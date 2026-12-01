@@ -1,5 +1,6 @@
 # Get the current position of a single motor
-string joint_name        # joint name as listed in the bridge file
+string joint_name        # joint name as listed in the bridge file identified by bridge_id
+uint32 bridge_id         # id returned by /motor/load_bridge; 0 = crab_api's built-in bridge
 ---
 bool success
 float64 position         # current position in degrees

@@ -22,6 +22,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/SystemError.msg"
   "srv/Command.srv"
   "srv/GetMotorState.srv"
+  "srv/LoadBridge.srv"
   "srv/WifiScan.srv"
   "srv/WifiConnect.srv"
   DEPENDENCIES std_msgs builtin_interfaces

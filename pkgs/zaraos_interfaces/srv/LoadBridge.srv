@@ -1,0 +1,6 @@
+# Load a bridge file into crab_api; returns the id used to address its joints
+string bridge            # contents of a bridge TOML file
+---
+bool success
+uint32 bridge_id         # pass in MotorMove / GetMotorState; valid only on success
+string message           # reason for failure when success is false
