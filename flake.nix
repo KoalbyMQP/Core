@@ -1,5 +1,5 @@
 {
-  description = "ZaraOS Core: ROS 2 Humble + Python development shell";
+  description = "ZaraOS Core: ROS 2 Jazzy + Python development shell";
 
   inputs = {
     nix-ros-overlay.url = "github:lopsided98/nix-ros-overlay/master";
@@ -38,7 +38,7 @@
           overlays = [ nix-ros-overlay.overlays.default colconFix ];
         };
 
-        rosDistro = "humble";
+        rosDistro = "jazzy";
         ros = pkgs.rosPackages.${rosDistro};
 
         # Must be the interpreter ROS was built against, otherwise rclpy and

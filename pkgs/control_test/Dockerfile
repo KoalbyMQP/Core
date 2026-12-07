@@ -1,17 +1,17 @@
 # Build from the Core repo root (control_test depends on zaraos_interfaces):
 #   docker build --platform linux/arm64 -t control-test:dev -f pkgs/control_test/Dockerfile .
-FROM ros:humble
+FROM ros:jazzy
 
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
-    ros-humble-rmw-cyclonedds-cpp && \
+    ros-jazzy-rmw-cyclonedds-cpp && \
     rm -rf /var/lib/apt/lists/*
 
 WORKDIR /ros_ws
 COPY pkgs/zaraos_interfaces /ros_ws/src/zaraos_interfaces
 COPY pkgs/control_test /ros_ws/src/control_test
 
-RUN /bin/bash -c 'source /opt/ros/humble/setup.bash && \
+RUN /bin/bash -c 'source /opt/ros/jazzy/setup.bash && \
     if [ ! -f /etc/ros/rosdep/sources.list.d/20-default.list ]; then rosdep init; fi && \
     rosdep update && \
     apt-get update && \
@@ -32,6 +32,6 @@ ENV RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
 STOPSIGNAL SIGINT
 
 ENTRYPOINT ["/bin/bash", "-c", \
-    "source /opt/ros/humble/setup.bash && \
+    "source /opt/ros/jazzy/setup.bash && \
      source /ros_ws/install/setup.bash && \
      exec /ros_ws/install/control_test/lib/control_test/control_test_node"]
