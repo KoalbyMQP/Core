@@ -2,7 +2,7 @@
 
 Measures how the ROS 2 middleware (RMW) performs for the `crab_api` motor
 interface. It uses Apex.AI's
-[performance_test](https://index.ros.org/p/performance_test/) (2.3.0, the Humble
+[performance_test](https://index.ros.org/p/performance_test/) (2.3.0, the Jazzy
 release) and a small `/motor/state` service probe.
 
 Run it as its own instance alongside `crab-api` (and `control-test`). Pick the
@@ -85,7 +85,7 @@ middleware's share of that path. `PERFORMANCE.md` in `crab_api` covers the rest.
 `state` mode only works if `crab-api` uses the same RMW. Zenoh and DDS do not
 interoperate. `crab-api` and `control-test` currently install only CycloneDDS
 and hard-code `RMW_IMPLEMENTATION=rmw_cyclonedds_cpp`. To compare RMWs end to
-end, add `ros-humble-rmw-fastrtps-cpp` / `ros-humble-rmw-zenoh-cpp` to their
+end, add `ros-jazzy-rmw-fastrtps-cpp` / `ros-jazzy-rmw-zenoh-cpp` to their
 images and set the same `RMW_IMPLEMENTATION` on every instance.
 
 **Zenoh** needs one router (`rmw_zenohd`) per system. By default every node

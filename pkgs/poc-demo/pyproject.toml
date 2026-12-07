@@ -2,7 +2,6 @@
 name = "poc_demo"
 version = "0.0.1"
 description = "Proof-of-concept demo app ZaraOS"
-requires-python = ">=3.11"
 dependencies = [
     # "rclpy",
     "crab-api",

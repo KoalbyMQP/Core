@@ -14,18 +14,18 @@ RUN npm ci --no-audit --no-fund
 COPY pkgs/joint_mover_demo/ui/ ./
 RUN npm run build
 
-FROM ros:humble
+FROM ros:jazzy
 
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
-    ros-humble-rmw-cyclonedds-cpp && \
+    ros-jazzy-rmw-cyclonedds-cpp && \
     rm -rf /var/lib/apt/lists/*
 
 WORKDIR /ros_ws
 COPY pkgs/zaraos_interfaces /ros_ws/src/zaraos_interfaces
 COPY pkgs/joint_mover_demo /ros_ws/src/joint_mover_demo
 
-RUN /bin/bash -c 'source /opt/ros/humble/setup.bash && \
+RUN /bin/bash -c 'source /opt/ros/jazzy/setup.bash && \
     if [ ! -f /etc/ros/rosdep/sources.list.d/20-default.list ]; then rosdep init; fi && \
     rosdep update && \
     apt-get update && \
@@ -47,6 +47,6 @@ ENV RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
 STOPSIGNAL SIGINT
 
 ENTRYPOINT ["/bin/bash", "-c", \
-    "source /opt/ros/humble/setup.bash && \
+    "source /opt/ros/jazzy/setup.bash && \
      source /ros_ws/install/setup.bash && \
      exec /ros_ws/install/joint_mover_demo/lib/joint_mover_demo/joint_mover"]
