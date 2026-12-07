@@ -6,11 +6,10 @@ readme = "README.md"
 authors = [
     { name = "asuyer-wpi", email = "asuyer@wpi.edu" }
 ]
-requires-python = ">=3.11"
 dependencies = [
     "pygame>=2.6.1",
 ]
-license = "MIT"
+license = {text = "MIT"}
 
 [project.scripts]
 face-ui = "face_ui:main"
