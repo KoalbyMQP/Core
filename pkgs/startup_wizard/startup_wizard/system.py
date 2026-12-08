@@ -1,4 +1,7 @@
+import hashlib
 import os
+import signal
+import socket
 import subprocess
 import threading
 import time
@@ -10,14 +13,104 @@ def _run(cmd, **kwargs):
 
 
 # ── WiFi ──────────────────────────────────────────────────────────────────────
+#
+# The host OS owns WiFi: S41-wifi.sh runs wpa_supplicant (config in
+# WPA_CONF_PATH on /data) and `udhcpc -b` for wlan0 on every boot, so WiFi
+# keeps working after this container exits. The wizard only talks to that
+# wpa_supplicant through its control socket, which S55 shares with the
+# container (-v /var/run/wpa_supplicant). Our reply socket is created in the
+# same shared directory so the host daemon can send answers back to it.
+
+WPA_IFACE = "wlan0"
+
+
+def _wpa_request(command, timeout=5.0):
+    """Send one command to the host wpa_supplicant, return its reply text."""
+    server = os.path.join(WPA_CTRL_DIR, WPA_IFACE)
+    client = os.path.join(WPA_CTRL_DIR, f"wizard-{os.getpid()}-{threading.get_ident()}")
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+    try:
+        try:
+            os.unlink(client)
+        except FileNotFoundError:
+            pass
+        sock.bind(client)
+        sock.settimeout(timeout)
+        sock.connect(server)
+        sock.send(command.encode())
+        return sock.recv(16384).decode(errors="replace")
+    finally:
+        sock.close()
+        try:
+            os.unlink(client)
+        except FileNotFoundError:
+            pass
+
+
+def _wpa_status():
+    """Return wpa_supplicant STATUS as a dict (empty if unreachable)."""
+    try:
+        reply = _wpa_request("STATUS")
+    except OSError:
+        return {}
+    return dict(line.split("=", 1) for line in reply.splitlines() if "=" in line)
+
+
+def _wpa_conf(ssid, password):
+    """wpa_supplicant config for one WPA2-PSK network.
+
+    The SSID is written as hex and the password as the derived 256-bit PSK,
+    so quotes or other special characters can't break the file, and the
+    plain-text password is never stored.
+    """
+    psk = hashlib.pbkdf2_hmac("sha1", password.encode(), ssid.encode(), 4096, 32).hex()
+    return (
+        f"ctrl_interface={WPA_CTRL_DIR}\n"
+        "update_config=1\n"
+        "ap_scan=1\n"
+        "network={\n"
+        f"    ssid={ssid.encode().hex()}\n"
+        f"    psk={psk}\n"
+        "    key_mgmt=WPA-PSK\n"
+        "}\n"
+    )
+
+
+def _renew_dhcp():
+    """Ask the host's udhcpc for wlan0 to retry now (SIGUSR1 = renew).
+
+    Without this it may sit in its retry back-off for ~30 s after joining.
+    Works because the container runs with --pid=host.
+    """
+    for pid in filter(str.isdigit, os.listdir("/proc")):
+        try:
+            with open(f"/proc/{pid}/cmdline", "rb") as f:
+                args = f.read().split(b"\0")
+        except OSError:
+            continue
+        if args and os.path.basename(args[0]) == b"udhcpc" and WPA_IFACE.encode() in args:
+            try:
+                os.kill(int(pid), signal.SIGUSR1)
+            except OSError:
+                pass
+
+
+def _wlan_ip():
+    from startup_wizard.ble_protocol import interface_addresses
+    return interface_addresses().get(WPA_IFACE)
+
 
 def scan_networks():
     """Return list of (ssid, signal_pct) sorted by signal strength."""
-    _run("wpa_cli -i wlan0 scan")
-    time.sleep(2)
-    result = _run("wpa_cli -i wlan0 scan_results")
+    try:
+        _wpa_request("SCAN")
+        time.sleep(3)
+        reply = _wpa_request("SCAN_RESULTS")
+    except OSError as e:
+        print(f"[startup_wizard] wifi scan failed: {e}", flush=True)
+        return []
     networks = []
-    for line in result.stdout.splitlines()[1:]:
+    for line in reply.splitlines()[1:]:
         parts = line.split("\t")
         if len(parts) < 5:
             continue
@@ -39,45 +132,48 @@ def scan_networks():
     return sorted(seen.items(), key=lambda x: -x[1])
 
 
-def connect_wifi(ssid, password):
-    """Write wpa_supplicant config and bring up wlan0. Returns (ok, message)."""
-    conf = f"""ctrl_interface=/var/run/wpa_supplicant
-ap_scan=1
-network={{
-    ssid="{ssid}"
-    psk="{password}"
-    key_mgmt=WPA-PSK
-}}
-"""
+def connect_wifi(ssid, password, join_timeout=20, dhcp_timeout=30):
+    """Join a WPA2-PSK network via the host wpa_supplicant. Returns (ok, message).
+
+    The config is saved on /data, so the host reconnects on every boot.
+    """
     os.makedirs(DATA_CONFIG_DIR, exist_ok=True)
+    tmp = WPA_CONF_PATH + ".tmp"
+    with open(tmp, "w") as f:
+        f.write(_wpa_conf(ssid, password))
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, WPA_CONF_PATH)
 
-    # Write persistent copy to /data
-    with open(WIFI_CONFIG_PATH, "w") as f:
-        f.write(f"SSID={ssid}\nPASSWORD={password}\n")
+    try:
+        reply = _wpa_request("RECONFIGURE").strip()
+    except OSError as e:
+        return False, f"WiFi service not reachable: {e}"
+    if reply != "OK":
+        return False, f"wpa_supplicant rejected the config: {reply}"
 
-    # Write wpa_supplicant conf
-    with open(WPA_CONF_PATH, "w") as f:
-        f.write(conf)
+    deadline = time.time() + join_timeout
+    while _wpa_status().get("wpa_state") != "COMPLETED":
+        if time.time() > deadline:
+            return False, f"Could not join {ssid} (wrong password or out of range)"
+        time.sleep(1)
 
-    _run("killall wpa_supplicant 2>/dev/null || true")
-    _run("rm -f /var/run/wpa_supplicant/wlan0")
-    time.sleep(0.5)
-
-    r = _run("wpa_supplicant -B -i wlan0 -c /etc/wpa_supplicant.conf")
-    if r.returncode != 0:
-        return False, f"wpa_supplicant failed: {r.stderr.strip()}"
-
-    time.sleep(3)
-    r = _run("udhcpc -i wlan0 -t 10 -T 3 -n")
-    if r.returncode != 0:
-        return False, "DHCP failed — check password"
+    _renew_dhcp()
+    deadline = time.time() + dhcp_timeout
+    while not _wlan_ip():
+        if time.time() > deadline:
+            return False, f"Joined {ssid} but got no IP address (DHCP)"
+        time.sleep(1)
 
     return True, "Connected"
 
 
-def verify_internet(host="8.8.8.8", timeout=5):
-    r = _run(f"ping -c 1 -W {timeout} {host}")
-    return r.returncode == 0
+def verify_internet(host="8.8.8.8", port=53, timeout=5):
+    """True if we can open a TCP connection to a public DNS server."""
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except OSError:
+        return False
 
 
 # ── Hostname ──────────────────────────────────────────────────────────────────

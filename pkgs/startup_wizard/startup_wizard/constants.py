@@ -43,6 +43,9 @@ CONTAINERS_TO_PULL = [
 DATA_CONFIG_DIR   = "/data/config"
 WIFI_CONFIG_PATH  = "/data/config/wifi.conf"
 ROBOT_CONFIG_PATH = "/data/config/robot.conf"
-WPA_CONF_PATH     = "/etc/wpa_supplicant.conf"
+# Read by the host's wpa_supplicant (S41-wifi.sh); on /data so it survives
+# reboots and OS updates.
+WPA_CONF_PATH     = "/data/config/wpa_supplicant.conf"
+WPA_CTRL_DIR      = "/var/run/wpa_supplicant"
 SETUP_DONE_FLAG   = "/data/.setup-done"
 HOSTNAME_PATH     = "/etc/hostname"
