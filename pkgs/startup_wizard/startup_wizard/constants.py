@@ -46,3 +46,6 @@ ROBOT_CONFIG_PATH = "/data/config/robot.conf"
 WPA_CONF_PATH     = "/etc/wpa_supplicant.conf"
 SETUP_DONE_FLAG   = "/data/.setup-done"
 HOSTNAME_PATH     = "/etc/hostname"
+
+# Cortex control plane (wizard runs with --net=host, so loopback reaches it)
+CORTEX_URL        = "http://127.0.0.1:8080"

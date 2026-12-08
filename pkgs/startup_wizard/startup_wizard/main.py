@@ -94,19 +94,25 @@ def init_display():
 def make_screen(state, ctx):
     from startup_wizard.screens import (
         WelcomeScreen, NameScreen, WifiScanScreen,
-        WifiPasswordScreen, ConnectingScreen, PullingScreen, DoneScreen
+        WifiPasswordScreen, ConnectingScreen, PullingScreen, DoneScreen,
+        CheckingScreen, PairScreen,
     )
     if state == "welcome":
         return WelcomeScreen()
     if state == "name":
         return NameScreen()
+    if state == "checking":
+        return CheckingScreen(ctx.get("robot_name", ""))
+    if state == "pair":
+        return PairScreen(ctx.get("robot_name", ""))
     if state == "wifi_scan":
         return WifiScanScreen(ctx.get("robot_name", ""))
     if state == "wifi_password":
         return WifiPasswordScreen(ctx.get("robot_name", ""), ctx.get("ssid", ""))
     if state == "connecting":
         return ConnectingScreen(ctx.get("robot_name", ""),
-                                ctx.get("ssid", ""), ctx.get("password", ""))
+                                ctx.get("ssid", ""), ctx.get("password", ""),
+                                pulled=ctx.get("pulled", False))
     if state == "pulling":
         return PullingScreen(ctx.get("robot_name", ""))
     if state == "done":
@@ -129,13 +135,17 @@ def draw_bg(surf, t):
     surf.blit(glow, (0, 0))
 
 
-def draw_progress_dots(surf, state):
-    states  = ["welcome", "name", "wifi_scan", "wifi_password",
-                "connecting", "pulling", "done"]
-    visible = states[1:]
+def draw_progress_dots(surf, state, ctx):
+    if ctx.get("skip_wifi"):
+        visible = ["name", "pulling", "pair", "done"]
+    else:
+        visible = ["name", "wifi_scan", "wifi_password",
+                   "connecting", "pulling", "pair", "done"]
+    if state == "checking":
+        state = "name"
     if state not in visible:
         return
-    idx = visible.index(state) if state in visible else 0
+    idx = visible.index(state)
     n   = len(visible)
     dot_r, gap = 4, 16
     total_w = n * (dot_r * 2) + (n - 1) * gap
@@ -234,7 +244,7 @@ def main():
 
             draw_bg(screen, t)
             current.draw(screen)
-            draw_progress_dots(screen, state)
+            draw_progress_dots(screen, state, ctx)
 
             if trans_alpha > 0:
                 overlay = pygame.Surface((W, H))
