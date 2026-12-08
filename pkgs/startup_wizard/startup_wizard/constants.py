@@ -49,3 +49,6 @@ WPA_CONF_PATH     = "/data/config/wpa_supplicant.conf"
 WPA_CTRL_DIR      = "/var/run/wpa_supplicant"
 SETUP_DONE_FLAG   = "/data/.setup-done"
 HOSTNAME_PATH     = "/etc/hostname"
+
+# Cortex control plane (wizard runs with --net=host, so loopback reaches it)
+CORTEX_URL        = "http://127.0.0.1:8080"

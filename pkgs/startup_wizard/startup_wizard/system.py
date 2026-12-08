@@ -6,6 +6,9 @@ import subprocess
 import threading
 import time
 from startup_wizard.constants import *
+from startup_wizard.net import (  # noqa: F401  (re-exported for screens)
+    get_network_info, start_pairing, get_pending_pair,
+)
 
 
 def _run(cmd, **kwargs):

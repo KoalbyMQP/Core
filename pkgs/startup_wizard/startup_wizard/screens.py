@@ -139,7 +139,7 @@ class NameScreen:
                 elif len(name) > 32:
                     self._error = "Name too long (max 32 chars)"
                 else:
-                    return ("wifi_scan", {"robot_name": name})
+                    return ("checking", {"robot_name": name})
         return None
 
     def draw(self, surf):
@@ -151,6 +151,48 @@ class NameScreen:
         self.btn_next.draw(surf)
         if self._error:
             draw_label(surf, self._error, (W // 2 - 80, 166), color=ERROR)
+
+
+class CheckingScreen:
+    """After naming: if the board already has a working connection (pre-set
+    WiFi or Ethernet), skip the WiFi screens and go straight to pulling."""
+
+    MIN_SHOW = 0.8   # seconds — avoid a one-frame flash when the check is fast
+
+    def __init__(self, robot_name):
+        self.robot_name = robot_name
+        self._t         = 0.0
+        self._result    = None
+        self._dot       = StatusDot((W // 2, H // 2 + 20), ACCENT)
+        threading.Thread(target=self._check, daemon=True).start()
+
+    def _check(self):
+        import system
+        try:
+            info = system.get_network_info()
+        except Exception as err:  # never strand the user on this screen
+            print(f"[startup_wizard] network check failed: {err}", flush=True)
+            info = {"online": False}
+        if info.get("online"):
+            system.set_hostname(self.robot_name)
+            system.write_robot_config(self.robot_name)
+        self._result = info
+
+    def update(self, dt, events, mouse_pos, mouse_down):
+        self._t += dt
+        self._dot.update(dt)
+        if self._result is None or self._t < self.MIN_SHOW:
+            return None
+        if self._result.get("online"):
+            return ("pulling", {"robot_name": self.robot_name, "skip_wifi": True})
+        return ("wifi_scan", {"robot_name": self.robot_name, "skip_wifi": False})
+
+    def draw(self, surf):
+        draw_title(surf, "Checking network", H // 2 - 80)
+        self._dot.draw(surf)
+        dots = "." * (int(self._t * 2) % 4)
+        draw_subtitle(surf, "Looking for an existing connection" + dots,
+                      H // 2 + 50, color=TEXT_MUTED)
 
 
 # ── WiFi Scan ─────────────────────────────────────────────────────────────────
@@ -286,10 +328,11 @@ class WifiPasswordScreen:
 # ── Connecting ────────────────────────────────────────────────────────────────
 
 class ConnectingScreen:
-    def __init__(self, robot_name, ssid, password):
+    def __init__(self, robot_name, ssid, password, pulled=False):
         self.robot_name = robot_name
         self.ssid       = ssid
         self.password   = password
+        self.pulled     = pulled   # images already pulled (came back from Pair)
         self._status    = "Connecting..."
         self._state     = "running"
         self._error_msg = ""
@@ -319,7 +362,8 @@ class ConnectingScreen:
         self._t += dt
         self._dot.update(dt)
         if self._state == "success":
-            return ("pulling", {"robot_name": self.robot_name})
+            nxt = "pair" if self.pulled else "pulling"
+            return (nxt, {"robot_name": self.robot_name, "skip_wifi": False})
         if self._state == "error":
             for e in events:
                 if e.type in (pygame.MOUSEBUTTONUP, pygame.KEYDOWN):
@@ -359,15 +403,11 @@ class PullingScreen:
         self._bar.update(dt)
         self._bar.value = self._job.progress
         if self._job.status == "success":
-            import system
-            system.finalize_setup()
-            return "done"
+            return ("pair", {"pulled": True})
         if self._job.status == "error":
             for e in events:
                 if e.type in (pygame.MOUSEBUTTONUP, pygame.KEYDOWN):
-                    import system
-                    system.finalize_setup()
-                    return "done"
+                    return ("pair", {"pulled": True})
         return None
 
     def draw(self, surf):
@@ -383,6 +423,196 @@ class PullingScreen:
                           H // 2 + 30, color=TEXT_MUTED)
 
 
+class PairScreen:
+    """Shows the robot's IP address and a Cortex pairing code.
+
+    The wizard starts pairing itself (POST /auth/pair/start) and then polls
+    /internal/auth/pending, always displaying whatever code is pending — if
+    the Driver Station starts its own pairing, that code replaces ours.
+    A code that disappears before it expires was consumed, i.e. paired.
+    Expired codes are regenerated automatically.
+
+    ← goes back to network selection; → finishes setup without pairing.
+    """
+
+    POLL_S       = 1.0
+    EXPIRY_SLACK = 2.0    # seconds of clock slack when telling paired vs expired
+    DIGIT_W, DIGIT_H, DIGIT_GAP = 64, 80, 12
+
+    def __init__(self, robot_name):
+        self.robot_name = robot_name
+        self._t       = 0.0
+        self._stop    = False
+        self._net     = None            # {"online", "ip", "ssid"}
+        self._state   = "loading"       # loading | waiting | code | paired
+        self._code    = None
+        self._expires = 0.0
+        self._code_t  = 0.0             # time since current code appeared
+        self._paired_t = 0.0
+
+        self.btn_back, self.btn_next = _nav_buttons()
+        self._dot = StatusDot((W // 2, 350), ACCENT)
+
+        n = 6
+        total = n * self.DIGIT_W + (n - 1) * self.DIGIT_GAP
+        self._bar = ProgressBar(pygame.Rect(W // 2 - total // 2, 378, total, 4))
+        self._bar.value = 1.0
+
+        threading.Thread(target=self._load_net, daemon=True).start()
+        threading.Thread(target=self._pair_loop, daemon=True).start()
+
+    def _load_net(self):
+        import system
+        try:
+            self._net = system.get_network_info()
+        except Exception:
+            self._net = {"online": False, "ip": None, "ssid": None}
+
+    def _pair_loop(self):
+        import system
+        import time
+        while not self._stop:
+            status, code, expires = system.get_pending_pair()
+            if self._stop:
+                return
+
+            if status == "unreachable":
+                self._state = "waiting"
+                time.sleep(2.0)
+                continue
+
+            if status == "ok":
+                if code != self._code:
+                    self._code, self._expires, self._code_t = code, expires, 0.0
+                self._state = "code"
+            else:
+                had_code = self._code is not None
+                if had_code and time.time() < self._expires - self.EXPIRY_SLACK:
+                    self._state = "paired"
+                    return
+                # Nothing pending, or our code expired — request a fresh one.
+                self._code  = None
+                self._state = "loading"
+                if not system.start_pairing():
+                    self._state = "waiting"
+                    time.sleep(2.0)
+                    continue
+                time.sleep(0.2)
+                continue
+
+            time.sleep(self.POLL_S)
+
+    def _leave(self, result):
+        self._stop = True
+        return result
+
+    def update(self, dt, events, mouse_pos, mouse_down):
+        import time
+        self._t      += dt
+        self._code_t += dt
+        self._dot.update(dt)
+        self._bar.update(dt)
+        self.btn_back.update(dt, mouse_pos, mouse_down)
+        self.btn_next.update(dt, mouse_pos, mouse_down)
+
+        if self._state == "code" and self._code:
+            remaining = max(0.0, self._expires - time.time())
+            self._bar.value = min(1.0, remaining / 120.0)
+
+        if self._state == "paired":
+            self._paired_t += dt
+            if self._paired_t > 1.8:
+                return self._leave("done")
+
+        for e in events:
+            if self.btn_back.is_clicked(e):
+                return self._leave(("wifi_scan", {"robot_name": self.robot_name,
+                                                  "skip_wifi": False}))
+            if self.btn_next.is_clicked(e):
+                return self._leave("done")
+        return None
+
+    def _draw_info_card(self, surf):
+        r = pygame.Rect(W // 2 - 280, 120, 560, 76)
+        draw_rounded_rect(surf, CARD_BG, r, border=1, border_color=CARD_BORDER)
+
+        draw_label(surf, "IP ADDRESS", (r.x + 24, r.y + 16), size=11, bold=True)
+        net = self._net
+        if net is None:
+            ip_text, ip_col = "…", TEXT_MUTED
+        elif net.get("ip"):
+            ip_text, ip_col = net["ip"], TEXT_PRIMARY
+        else:
+            ip_text, ip_col = "Not connected", ERROR
+        font = pygame.font.SysFont("DejaVuSansMono,Courier", 24, bold=True)
+        lbl = font.render(ip_text, True, ip_col)
+        surf.blit(lbl, (r.x + 24, r.y + 34))
+
+        if net is not None:
+            via = net.get("ssid") or ("Ethernet" if net.get("ip") else "")
+            if via:
+                vfont = pygame.font.SysFont("DejaVuSans,Arial", 13)
+                v = vfont.render(via, True, TEXT_MUTED)
+                surf.blit(v, (r.right - 24 - v.get_width(), r.centery - v.get_height() // 2))
+
+    def _draw_code(self, surf):
+        draw_label(surf, "PAIRING CODE",
+                   (W // 2 - pygame.font.SysFont("DejaVuSans,Arial", 11, bold=True)
+                    .size("PAIRING CODE")[0] // 2, 232), size=11, bold=True)
+
+        n = 6
+        total = n * self.DIGIT_W + (n - 1) * self.DIGIT_GAP
+        sx, y = W // 2 - total // 2, 256
+        paired = self._state == "paired"
+        digit_col = SUCCESS if paired else WHITE
+        border_col = lerp_color(CARD_BORDER, SUCCESS, min(1.0, self._paired_t * 3)) \
+            if paired else CARD_BORDER
+        font = pygame.font.SysFont("DejaVuSansMono,Courier", 44, bold=True)
+
+        code = self._code or ""
+        for i in range(n):
+            r = pygame.Rect(sx + i * (self.DIGIT_W + self.DIGIT_GAP), y,
+                            self.DIGIT_W, self.DIGIT_H)
+            draw_rounded_rect(surf, CARD_BG, r, radius=12, border=1,
+                              border_color=border_col)
+            if i < len(code):
+                k = max(0.0, min(1.0, (self._code_t - i * 0.08) * 5.0))
+                offset = int((1.0 - k) * -18)
+                d = font.render(code[i], True, lerp_color(BG, digit_col, k))
+                surf.blit(d, d.get_rect(center=(r.centerx, r.centery + offset)))
+
+    def draw(self, surf):
+        import time
+        draw_title(surf, f"Connect to {self.robot_name}", 40)
+        draw_subtitle(surf, "Enter these details in the ZaraOS app", 78)
+        self._draw_info_card(surf)
+
+        if self._state in ("code", "paired") and self._code:
+            self._draw_code(surf)
+            if self._state == "paired":
+                draw_subtitle(surf, "Paired", 378, color=SUCCESS)
+            else:
+                self._bar.draw(surf)
+                remaining = max(0, int(self._expires - time.time()))
+                draw_subtitle(surf, f"Expires in {remaining}s", 392, color=TEXT_MUTED)
+        else:
+            self._dot.color = ACCENT
+            self._dot.draw(surf)
+            dots = "." * (int(self._t * 2) % 4)
+            msg = ("Waiting for Cortex" if self._state == "waiting"
+                   else "Generating pairing code")
+            draw_subtitle(surf, msg + dots, 380, color=TEXT_MUTED)
+
+        self.btn_back.draw(surf)
+        self.btn_next.draw(surf)
+        draw_label(surf, "Change network",
+                   (BTN_MARGIN + BTN_W + 14, BTN_Y + BTN_H // 2 - 8), size=12)
+        skip = "Finish" if self._state == "paired" else "Skip"
+        sw = pygame.font.SysFont("DejaVuSans,Arial", 12).size(skip)[0]
+        draw_label(surf, skip,
+                   (W - BTN_MARGIN - BTN_W - 14 - sw, BTN_Y + BTN_H // 2 - 8), size=12)
+
+
 # ── Done ──────────────────────────────────────────────────────────────────────
 
 class DoneScreen:
@@ -390,6 +620,8 @@ class DoneScreen:
         self.robot_name = robot_name
         self._t         = 0.0
         self._blink_t   = 0.0
+        import system
+        system.finalize_setup()
 
     def update(self, dt, events, mouse_pos, mouse_down):
         self._t      += dt

@@ -19,6 +19,9 @@ from startup_wizard import system as _direct
 from startup_wizard.constants import (
     DATA_CONFIG_DIR, ROBOT_CONFIG_PATH, SETUP_DONE_FLAG, HOSTNAME_PATH,
 )
+from startup_wizard.net import (  # noqa: F401  (re-exported for screens)
+    get_network_info, start_pairing, get_pending_pair,
+)
 
 # The node reference is set by main.py after initialization
 _node = None
