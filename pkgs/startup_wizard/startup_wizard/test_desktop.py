@@ -3,7 +3,7 @@
 Desktop test harness for the ZaraOS startup UI.
 
 Swaps in system_mock so the full setup flow can be exercised
-on macOS / Linux desktop without wpa_cli, nerdctl, etc.
+on macOS / Linux desktop without wpa_cli, Cortex, etc.
 
 Usage:  python -m startup_wizard.test_desktop
 """

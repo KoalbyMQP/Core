@@ -22,16 +22,8 @@ RUN apt-get update && \
         python3-dbus \
         python3-gi \
         ros-humble-rmw-cyclonedds-cpp \
-        ros-humble-cyclonedds \
-        ca-certificates \
-        curl && \
+        ros-humble-cyclonedds && \
     rm -rf /var/lib/apt/lists/*
-
-ARG NERDCTL_VERSION=1.7.3
-ARG TARGETARCH
-RUN curl -fsSL "https://github.com/containerd/nerdctl/releases/download/v${NERDCTL_VERSION}/nerdctl-${NERDCTL_VERSION}-linux-${TARGETARCH:-arm64}.tar.gz" \
-        | tar -xz -C /usr/local/bin nerdctl && \
-    nerdctl --version
 
 RUN /bin/bash -c "source /opt/ros/humble/setup.bash && \
     if [ ! -f /etc/ros/rosdep/sources.list.d/20-default.list ]; then rosdep init; fi && \

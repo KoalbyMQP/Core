@@ -210,69 +210,6 @@ def write_robot_config(name):
         f.write(f"ROBOT_NAME={name}\n")
 
 
-# ── Container pulls ───────────────────────────────────────────────────────────
-
-
-class PullJob:
-    """
-    Pulls a list of container images in sequence.
-    Thread-safe status updates for the UI to poll.
-    """
-
-    def __init__(self, images):
-        self.images = images
-        self.total = len(images)
-        self.done = 0
-        self.current = ""
-        self.status = "pending"  # pending | running | success | error
-        self.error = ""
-        self._thread = None
-
-    def start(self):
-        self.status = "running"
-        self._thread = threading.Thread(target=self._run, daemon=True)
-        self._thread.start()
-
-    PULL_TIMEOUT = 15 * 60  # seconds per image
-
-    def _run(self):
-        for img in self.images:
-            self.current = img
-            try:
-                r = subprocess.run(
-                    ["nerdctl", "pull", img],
-                    capture_output=True,
-                    text=True,
-                    timeout=self.PULL_TIMEOUT,
-                )
-            except FileNotFoundError:
-                return self._fail("nerdctl is not installed in the wizard image")
-            except subprocess.TimeoutExpired:
-                return self._fail(f"Timed out pulling {img}")
-            except Exception as e:
-                return self._fail(f"Failed to pull {img}: {e}")
-            if r.returncode != 0:
-                return self._fail(f"Failed to pull {img}: {r.stderr.strip()}")
-            self.done += 1
-        self.status = "success"
-
-    def _fail(self, msg):
-        print(f"[startup_wizard] {msg}", flush=True)
-        self.error = msg
-        self.status = "error"
-
-    @property
-    def progress(self):
-        if self.total == 0:
-            return 1.0
-        base = self.done / self.total
-        # Each image counts as one unit; we can't get sub-image progress from nerdctl easily
-        return base
-
-    def is_done(self):
-        return self.status in ("success", "error")
-
-
 # ── Finalize ──────────────────────────────────────────────────────────────────
 
 

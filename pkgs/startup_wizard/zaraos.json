@@ -22,8 +22,7 @@
     "/etc/hostname:/etc/hostname",
     "/etc/wpa_supplicant.conf:/etc/wpa_supplicant.conf",
     "/var/run/wpa_supplicant:/var/run/wpa_supplicant",
-    "/run/udev:/run/udev:ro",
-    "/run/containerd/containerd.sock:/run/containerd/containerd.sock"
+    "/run/udev:/run/udev:ro"
   ],
   "run_condition": "!file_exists:/data/.setup-done"
 }

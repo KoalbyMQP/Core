@@ -1,6 +1,8 @@
 # startup_wizard
 
-First-boot setup wizard for ZaraOS. Walks through a 7-screen flow to configure the robot's name, connect to WiFi, and pull container images. Built with Pygame.
+First-boot setup wizard for ZaraOS. Walks through a 7-screen flow to configure the robot's name, connect to WiFi, and pair with the Driver Station. Built with Pygame.
+
+The wizard does not pull container images: Cortex pulls every package in `requirements.json` that is missing when it starts it.
 
 ## Screen Flow
 
@@ -9,7 +11,7 @@ First-boot setup wizard for ZaraOS. Walks through a 7-screen flow to configure t
 3. **WiFi Scan** -- scan for available networks
 4. **WiFi Password** -- enter password for selected network
 5. **Connecting** -- connect to WiFi, verify internet
-6. **Pulling** -- pull container images (`nerdctl pull`)
+6. **Pair** -- show the IP address and a Cortex pairing code for the Driver Station
 7. **Done** -- setup complete, writes `/data/.setup-done`
 
 The wizard only runs when `/data/.setup-done` does NOT exist.
@@ -53,7 +55,7 @@ Unit tests for the protocol: `pytest -o pythonpath=. test`
 python -m startup_wizard.test_desktop
 ```
 
-This swaps in `system_mock.py` (simulated WiFi, no real hardware calls) so the full flow can be exercised on macOS/Linux without `wpa_cli` or `nerdctl`.
+This swaps in `system_mock.py` (simulated WiFi, no real hardware calls) so the full flow can be exercised on macOS/Linux without `wpa_cli` or a running Cortex.
 
 ## Display
 

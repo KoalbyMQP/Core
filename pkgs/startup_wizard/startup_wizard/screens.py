@@ -155,7 +155,7 @@ class NameScreen:
 
 class CheckingScreen:
     """After naming: if the board already has a working connection (pre-set
-    WiFi or Ethernet), skip the WiFi screens and go straight to pulling."""
+    WiFi or Ethernet), skip the WiFi screens and go straight to pairing."""
 
     MIN_SHOW = 0.8   # seconds — avoid a one-frame flash when the check is fast
 
@@ -184,7 +184,7 @@ class CheckingScreen:
         if self._result is None or self._t < self.MIN_SHOW:
             return None
         if self._result.get("online"):
-            return ("pulling", {"robot_name": self.robot_name, "skip_wifi": True})
+            return ("pair", {"robot_name": self.robot_name, "skip_wifi": True})
         return ("wifi_scan", {"robot_name": self.robot_name, "skip_wifi": False})
 
     def draw(self, surf):
@@ -328,11 +328,10 @@ class WifiPasswordScreen:
 # ── Connecting ────────────────────────────────────────────────────────────────
 
 class ConnectingScreen:
-    def __init__(self, robot_name, ssid, password, pulled=False):
+    def __init__(self, robot_name, ssid, password):
         self.robot_name = robot_name
         self.ssid       = ssid
         self.password   = password
-        self.pulled     = pulled   # images already pulled (came back from Pair)
         self._status    = "Connecting..."
         self._state     = "running"
         self._error_msg = ""
@@ -362,8 +361,7 @@ class ConnectingScreen:
         self._t += dt
         self._dot.update(dt)
         if self._state == "success":
-            nxt = "pair" if self.pulled else "pulling"
-            return (nxt, {"robot_name": self.robot_name, "skip_wifi": False})
+            return ("pair", {"robot_name": self.robot_name, "skip_wifi": False})
         if self._state == "error":
             for e in events:
                 if e.type in (pygame.MOUSEBUTTONUP, pygame.KEYDOWN):
@@ -387,41 +385,10 @@ class ConnectingScreen:
             draw_subtitle(surf, self._status + dots, H // 2 + 50, color=TEXT_MUTED)
 
 
-# ── Pulling ───────────────────────────────────────────────────────────────────
-
-class PullingScreen:
-    def __init__(self, robot_name):
-        self.robot_name = robot_name
-        self._bar = ProgressBar(pygame.Rect(W // 2 - 220, H // 2 + 10, 440, 4))
-        self._t   = 0.0
-        import system
-        self._job = system.PullJob(CONTAINERS_TO_PULL)
-        self._job.start()
-
-    def update(self, dt, events, mouse_pos, mouse_down):
-        self._t += dt
-        self._bar.update(dt)
-        self._bar.value = self._job.progress
-        if self._job.status == "success":
-            return ("pair", {"pulled": True})
-        if self._job.status == "error":
-            for e in events:
-                if e.type in (pygame.MOUSEBUTTONUP, pygame.KEYDOWN):
-                    return ("pair", {"pulled": True})
-        return None
-
-    def draw(self, surf):
-        draw_title(surf, "Almost there", H // 2 - 80)
-        draw_subtitle(surf, "Downloading ZaraOS components", H // 2 - 42, color=TEXT_MUTED)
-        self._bar.draw(surf)
-        if self._job.status == "error":
-            draw_subtitle(surf, self._job.error, H // 2 + 30, color=ERROR)
-            draw_subtitle(surf, "Tap to continue anyway", H // 2 + 56, color=TEXT_MUTED)
-        elif self._job.current:
-            img = self._job.current.split("/")[-1]
-            draw_subtitle(surf, f"{img}  ({self._job.done}/{self._job.total})",
-                          H // 2 + 30, color=TEXT_MUTED)
-
+# ── Pair ──────────────────────────────────────────────────────────────────────
+#
+# Container images are not pulled here: Cortex's bootloader pulls every
+# package in requirements.json that is missing when it starts it.
 
 class PairScreen:
     """Shows the robot's IP address and a Cortex pairing code.

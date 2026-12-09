@@ -34,11 +34,6 @@ BUTTON_H     = BTN_H       # alias
 # Animation
 LERP_SPEED   = 14.0
 
-# Containers to pull after WiFi setup — extend freely
-CONTAINERS_TO_PULL = [
-    "ghcr.io/koalbymqp/face-ui:latest",
-]
-
 # Setup config paths
 DATA_CONFIG_DIR   = "/data/config"
 WIFI_CONFIG_PATH  = "/data/config/wifi.conf"

@@ -94,7 +94,7 @@ def init_display():
 def make_screen(state, ctx):
     from startup_wizard.screens import (
         WelcomeScreen, NameScreen, WifiScanScreen,
-        WifiPasswordScreen, ConnectingScreen, PullingScreen, DoneScreen,
+        WifiPasswordScreen, ConnectingScreen, DoneScreen,
         CheckingScreen, PairScreen,
     )
     if state == "welcome":
@@ -111,10 +111,7 @@ def make_screen(state, ctx):
         return WifiPasswordScreen(ctx.get("robot_name", ""), ctx.get("ssid", ""))
     if state == "connecting":
         return ConnectingScreen(ctx.get("robot_name", ""),
-                                ctx.get("ssid", ""), ctx.get("password", ""),
-                                pulled=ctx.get("pulled", False))
-    if state == "pulling":
-        return PullingScreen(ctx.get("robot_name", ""))
+                                ctx.get("ssid", ""), ctx.get("password", ""))
     if state == "done":
         return DoneScreen(ctx.get("robot_name", ""))
     return WelcomeScreen()
@@ -137,10 +134,10 @@ def draw_bg(surf, t):
 
 def draw_progress_dots(surf, state, ctx):
     if ctx.get("skip_wifi"):
-        visible = ["name", "pulling", "pair", "done"]
+        visible = ["name", "pair", "done"]
     else:
         visible = ["name", "wifi_scan", "wifi_password",
-                   "connecting", "pulling", "pair", "done"]
+                   "connecting", "pair", "done"]
     if state == "checking":
         state = "name"
     if state not in visible:

@@ -90,12 +90,6 @@ def write_robot_config(name):
         f.write(f"ROBOT_NAME={name}\n")
 
 
-# ── Container pulls ─────────────────────────────────────────────────
-
-# Same implementation as the direct backend (pulls via the host containerd).
-PullJob = _direct.PullJob
-
-
 # ── Finalize ────────────────────────────────────────────────────────
 
 def finalize_setup():
