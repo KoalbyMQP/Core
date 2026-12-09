@@ -7,7 +7,9 @@ import threading
 import time
 from startup_wizard.constants import *
 from startup_wizard.net import (  # noqa: F401  (re-exported for screens)
-    get_network_info, start_pairing, get_pending_pair,
+    get_network_info,
+    start_pairing,
+    get_pending_pair,
 )
 
 
@@ -91,7 +93,11 @@ def _renew_dhcp():
                 args = f.read().split(b"\0")
         except OSError:
             continue
-        if args and os.path.basename(args[0]) == b"udhcpc" and WPA_IFACE.encode() in args:
+        if (
+            args
+            and os.path.basename(args[0]) == b"udhcpc"
+            and WPA_IFACE.encode() in args
+        ):
             try:
                 os.kill(int(pid), signal.SIGUSR1)
             except OSError:
@@ -100,6 +106,7 @@ def _renew_dhcp():
 
 def _wlan_ip():
     from startup_wizard.ble_protocol import interface_addresses
+
     return interface_addresses().get(WPA_IFACE)
 
 
@@ -181,6 +188,7 @@ def verify_internet(host="8.8.8.8", port=53, timeout=5):
 
 # ── Hostname ──────────────────────────────────────────────────────────────────
 
+
 def set_hostname(name):
     safe = "".join(c for c in name.lower() if c.isalnum() or c == "-")
     safe = safe.strip("-") or "zaraos"
@@ -195,6 +203,7 @@ def set_hostname(name):
 
 # ── Robot config ──────────────────────────────────────────────────────────────
 
+
 def write_robot_config(name):
     os.makedirs(DATA_CONFIG_DIR, exist_ok=True)
     with open(ROBOT_CONFIG_PATH, "w") as f:
@@ -203,38 +212,54 @@ def write_robot_config(name):
 
 # ── Container pulls ───────────────────────────────────────────────────────────
 
+
 class PullJob:
     """
     Pulls a list of container images in sequence.
     Thread-safe status updates for the UI to poll.
     """
+
     def __init__(self, images):
-        self.images   = images
-        self.total    = len(images)
-        self.done     = 0
-        self.current  = ""
-        self.status   = "pending"   # pending | running | success | error
-        self.error    = ""
-        self._thread  = None
+        self.images = images
+        self.total = len(images)
+        self.done = 0
+        self.current = ""
+        self.status = "pending"  # pending | running | success | error
+        self.error = ""
+        self._thread = None
 
     def start(self):
-        self.status  = "running"
+        self.status = "running"
         self._thread = threading.Thread(target=self._run, daemon=True)
         self._thread.start()
+
+    PULL_TIMEOUT = 15 * 60  # seconds per image
 
     def _run(self):
         for img in self.images:
             self.current = img
-            r = subprocess.run(
-                ["nerdctl", "pull", img],
-                capture_output=True, text=True
-            )
+            try:
+                r = subprocess.run(
+                    ["nerdctl", "pull", img],
+                    capture_output=True,
+                    text=True,
+                    timeout=self.PULL_TIMEOUT,
+                )
+            except FileNotFoundError:
+                return self._fail("nerdctl is not installed in the wizard image")
+            except subprocess.TimeoutExpired:
+                return self._fail(f"Timed out pulling {img}")
+            except Exception as e:
+                return self._fail(f"Failed to pull {img}: {e}")
             if r.returncode != 0:
-                self.error  = f"Failed to pull {img}: {r.stderr.strip()}"
-                self.status = "error"
-                return
+                return self._fail(f"Failed to pull {img}: {r.stderr.strip()}")
             self.done += 1
         self.status = "success"
+
+    def _fail(self, msg):
+        print(f"[startup_wizard] {msg}", flush=True)
+        self.error = msg
+        self.status = "error"
 
     @property
     def progress(self):
@@ -249,6 +274,7 @@ class PullJob:
 
 
 # ── Finalize ──────────────────────────────────────────────────────────────────
+
 
 def finalize_setup():
     os.makedirs(DATA_CONFIG_DIR, exist_ok=True)

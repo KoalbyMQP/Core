@@ -12,7 +12,6 @@ Local operations (hostname, config files) remain direct.
 
 import os
 import subprocess
-import threading
 import time
 
 from startup_wizard import system as _direct
@@ -93,44 +92,8 @@ def write_robot_config(name):
 
 # ── Container pulls ─────────────────────────────────────────────────
 
-class PullJob:
-    """Pull container images — same interface as system.py PullJob."""
-    def __init__(self, images):
-        self.images   = images
-        self.total    = len(images)
-        self.done     = 0
-        self.current  = ""
-        self.status   = "pending"
-        self.error    = ""
-        self._thread  = None
-
-    def start(self):
-        self.status  = "running"
-        self._thread = threading.Thread(target=self._run, daemon=True)
-        self._thread.start()
-
-    def _run(self):
-        for img in self.images:
-            self.current = img
-            r = subprocess.run(
-                ["nerdctl", "pull", img],
-                capture_output=True, text=True
-            )
-            if r.returncode != 0:
-                self.error  = f"Failed to pull {img}: {r.stderr.strip()}"
-                self.status = "error"
-                return
-            self.done += 1
-        self.status = "success"
-
-    @property
-    def progress(self):
-        if self.total == 0:
-            return 1.0
-        return self.done / self.total
-
-    def is_done(self):
-        return self.status in ("success", "error")
+# Same implementation as the direct backend (pulls via the host containerd).
+PullJob = _direct.PullJob
 
 
 # ── Finalize ────────────────────────────────────────────────────────
