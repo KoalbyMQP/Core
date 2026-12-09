@@ -16,7 +16,7 @@ import time
 
 from startup_wizard import system as _direct
 from startup_wizard.constants import (
-    DATA_CONFIG_DIR, ROBOT_CONFIG_PATH, SETUP_DONE_FLAG, HOSTNAME_PATH,
+    DATA_CONFIG_DIR, ROBOT_CONFIG_PATH, HOSTNAME_PATH,
 )
 from startup_wizard.net import (  # noqa: F401  (re-exported for screens)
     get_network_info, start_pairing, get_pending_pair,
@@ -93,6 +93,5 @@ def write_robot_config(name):
 # ── Finalize ────────────────────────────────────────────────────────
 
 def finalize_setup():
-    """Mark setup as complete."""
-    os.makedirs(DATA_CONFIG_DIR, exist_ok=True)
-    open(SETUP_DONE_FLAG, "w").close()
+    """Finish setup without writing SETUP_DONE_FLAG (see system.finalize_setup)."""
+    _direct.finalize_setup()
