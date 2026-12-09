@@ -8,7 +8,6 @@ The wizard container runs with --net=host, so the loopback-only
 import json
 import re
 import socket
-import subprocess
 import time
 import urllib.error
 import urllib.request
@@ -35,21 +34,25 @@ def get_ip_address():
 
 
 def get_wifi_ssid():
+    # The image has no wpa_cli, so ask the host's wpa_supplicant over its
+    # control socket. Imported here because system.py imports this module.
+    from startup_wizard.system import _wpa_status
     try:
-        r = subprocess.run(["wpa_cli", "-i", "wlan0", "status"],
-                           capture_output=True, text=True, timeout=3)
-    except (OSError, subprocess.TimeoutExpired):
+        fields = _wpa_status()
+    except OSError:
         return None
-    fields = dict(line.split("=", 1) for line in r.stdout.splitlines() if "=" in line)
     if fields.get("wpa_state") != "COMPLETED":
         return None
     return fields.get("ssid") or None
 
 
-def has_internet(host="8.8.8.8", timeout=3):
-    r = subprocess.run(f"ping -c 1 -W {timeout} {host}",
-                       shell=True, capture_output=True, text=True)
-    return r.returncode == 0
+def has_internet(host="8.8.8.8", port=53, timeout=3):
+    # The image has no ping, so open a TCP connection (Google DNS) instead.
+    try:
+        socket.create_connection((host, port), timeout=timeout).close()
+        return True
+    except OSError:
+        return False
 
 
 def get_network_info():
