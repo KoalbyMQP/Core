@@ -1,0 +1,11 @@
+{
+  "name": "arm_ik",
+  "image": "ghcr.io/koalbymqp/arm-ik",
+  "essential": false,
+  "autostart": false,
+  "depends": ["crab-api"],
+  "env": {
+    "ROS_DOMAIN_ID": "42",
+    "RMW_IMPLEMENTATION": "rmw_cyclonedds_cpp"
+  }
+}
