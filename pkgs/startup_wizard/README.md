@@ -14,7 +14,7 @@ The wizard does not pull container images: Cortex pulls every package in `requir
 6. **Pair** -- show the IP address and a Cortex pairing code for the Driver Station
 7. **Done** -- setup complete, writes `/data/.setup-done`
 
-The wizard only runs when `/data/.setup-done` does NOT exist.
+The wizard only runs when `/run/zaraos/.setup-done` does NOT exist.
 
 ## ROS2 Integration
 

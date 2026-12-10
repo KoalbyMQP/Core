@@ -22,7 +22,8 @@
     "/etc/hostname:/etc/hostname",
     "/etc/wpa_supplicant.conf:/etc/wpa_supplicant.conf",
     "/var/run/wpa_supplicant:/var/run/wpa_supplicant",
-    "/run/udev:/run/udev:ro"
+    "/run/udev:/run/udev:ro",
+    "/run/zaraos:/run/zaraos"
   ],
-  "run_condition": "!file_exists:/data/.setup-done"
+  "run_condition": "!file_exists:/run/zaraos/.setup-done"
 }

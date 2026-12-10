@@ -20,5 +20,5 @@
     "/sys:/sys:ro",
     "/run/udev:/run/udev:ro"
   ],
-  "run_condition": "file_exists:/data/.setup-done"
+  "run_condition": "file_exists:/run/zaraos/.setup-done"
 }

@@ -214,7 +214,6 @@ def write_robot_config(name):
 
 
 def finalize_setup():
-    # Deliberately does not write SETUP_DONE_FLAG, so the wizard runs again on
-    # every boot. While the flag is missing, Cortex won't start face-ui
-    # (run_condition) and S60 delays Cortex by up to 60 s.
     os.makedirs(DATA_CONFIG_DIR, exist_ok=True)
+    os.makedirs(os.path.dirname(SETUP_DONE_FLAG, exist_ok=True))
+    open(SETUP_DONE_FLAG, "w").close()
