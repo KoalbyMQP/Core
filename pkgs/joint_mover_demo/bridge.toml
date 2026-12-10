@@ -2,18 +2,29 @@
 Version = "0.1"
 
 [[Motor]]
-MotorNum = 14 #Motor number  (printed on motor)
+MotorNum = 1 #Motor number  (printed on motor)
 MotorBrand = "HerkuleX" #Motor Brand
 MotorModel = "0601" #Motor Model
 JointName = "Shoulder" #Name of Joint from URDF file EXACTLY
+#TODO: determine bounds
 Bounds = [-45,45] #Bounds from CAD software
 AlignmentAngle = 0 #Angle the motor should be in for assembly
 
 [[Motor]]
-MotorNum = 19
+MotorNum = 5
 MotorBrand = "HerkuleX"
 MotorModel = "0601" #Motor Model
-JointName = "Hip" #Name of Joint from URDF file EXACTLY
-Bounds = [-45,45] #Bounds from CAD software
+JointName = "Unsure what to call this one" #Name of Joint from URDF file EXACTLY
+#TODO: determine bounds
+Bounds = [-50,50] #Bounds from CAD software
+AlignmentAngle = 0 #Angle the motor should be in for assembly
+
+[[Motor]]
+MotorNum = 7
+MotorBrand = "HerkuleX"
+MotorModel = "0601" #Motor Model
+JointName = "Elbow" #Name of Joint from URDF file EXACTLY
+#TODO: determine bounds
+Bounds = [-50,50] #Bounds from CAD software
 AlignmentAngle = 0 #Angle the motor should be in for assembly
 
