@@ -1,7 +1,11 @@
 FROM ros:humble
 
+# LIBGL_ALWAYS_SOFTWARE: Ubuntu 22.04's Mesa (23.2) predates Pi 5 GPU (V3D 7.1)
+# support, so draw with Mesa's software renderer (kms_swrast) and let vc4
+# only scan the frames out to HDMI. Plenty fast for the setup screens.
 ENV SDL_AUDIODRIVER=dummy \
-    XDG_RUNTIME_DIR=/tmp
+    XDG_RUNTIME_DIR=/tmp \
+    LIBGL_ALWAYS_SOFTWARE=1
 
 WORKDIR /ros_ws
 COPY pkgs /ros_ws/src/
@@ -9,6 +13,14 @@ COPY pkgs /ros_ws/src/
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
         python3-pygame \
+        libgl1-mesa-dri \
+        libegl1 \
+        libegl-mesa0 \
+        libgles2 \
+        libgl1 \
+        libopengl0 \
+        python3-dbus \
+        python3-gi \
         ros-humble-rmw-cyclonedds-cpp \
         ros-humble-cyclonedds && \
     rm -rf /var/lib/apt/lists/*

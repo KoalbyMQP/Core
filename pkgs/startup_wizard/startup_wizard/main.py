@@ -160,9 +160,39 @@ def draw_progress_dots(surf, state, ctx):
             pygame.draw.circle(surf, WHITE, (x, y), dot_r, 1)
 
 
+def start_ble():
+    """Advertise over Bluetooth so the Driver Station can find this robot's IP.
+
+    Runs only as long as the wizard does, so the robot stops being
+    discoverable once setup is finished.
+    """
+    try:
+        from startup_wizard import ble_server
+    except ImportError as e:
+        print(f"[startup_wizard] Bluetooth setup disabled: {e}", flush=True)
+        return False
+    ble_server.start()
+    return True
+
+
+def run_headless():
+    """No screen attached: keep the process alive so Bluetooth setup still works.
+
+    BLE and ROS run in daemon threads, so returning from main() would stop
+    them. Block until the container is stopped (SIGTERM) or interrupted.
+    """
+    print("[startup_wizard] no display, running headless (Bluetooth setup only)", flush=True)
+    try:
+        threading.Event().wait()
+    except KeyboardInterrupt:
+        pass
+
+
 def main():
     global _node
     try:
+        ble_started = start_ble()
+
         # Initialize ROS2 if available
         if _ros_available:
             try:
@@ -177,7 +207,17 @@ def main():
                 print(f"[startup_wizard] ROS2 init failed, running standalone: {e}", flush=True)
                 _node = None
 
-        screen = init_display()
+        try:
+            screen = init_display()
+        except pygame.error as err:
+            # Without Bluetooth there is no way to finish setup, so fail
+            # loudly; with it, a robot with no monitor can still be set up.
+            if not ble_started:
+                raise
+            print(f"[startup_wizard] display unavailable: {err}", flush=True)
+            pygame.quit()
+            run_headless()
+            return
         clock  = pygame.time.Clock()
 
         state   = "welcome"
