@@ -1,0 +1,39 @@
+# The chess team's master_assembly_v6 (Apps @ chess-movement): the older 5-joint arm.
+# Use with: --ros-args -p config_file:=<share>/arm_ik/config/arms_v6.toml
+# PLACEHOLDER motor numbers (1-5, 21-25): this profile is for trying the IK in dry run.
+
+urdf = "../urdf/master_assembly_v6.urdf"
+
+[motion]
+segment_seconds = 0.3
+max_speed_deg_s = 45
+
+[[arm]]
+name = "left"
+base_link = "chest"
+tip_link = "hand_left"
+# The chess team's tool point (tcp_local) is relative to the magnet; this is the hand.
+tip_offset_mm = [0, 0, 0]
+joint = [
+  { name = "l_shoulder_x", motor = 1 },
+  { name = "l_shoulder_y", motor = 2 },
+  { name = "l_elbow_x", motor = 3 },
+  { name = "l_wrist_z", motor = 4 },
+  { name = "l_wrist_x", motor = 5 },
+]
+# Hand-verified poses from the chess team's ArmController, in degrees.
+seeds_deg = [[-90.5, 0, -90.5, 0, 90.5], [-90.5, 33.2, -48.7, 0, 48.7]]
+
+[[arm]]
+name = "right"
+base_link = "chest"
+tip_link = "hand_right"
+tip_offset_mm = [0, 0, 0]
+joint = [
+  { name = "r_shoulder_x", motor = 21 },
+  { name = "r_shoulder_y", motor = 22 },
+  { name = "r_elbow_x", motor = 23 },
+  { name = "r_wrist_z", motor = 24 },
+  { name = "r_wrist_x", motor = 25 },
+]
+seeds_deg = [[90.5, 0, -90.5, 0, -90.5], [90.5, -33.2, -48.7, 0, -48.7]]
