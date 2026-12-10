@@ -13,10 +13,11 @@ from crab_api2 import (
     Crab,
     Motor,
     NoFreeTicketError,
+    Reaction,
     TicketType,
     parse_bridge,
 )
-from crab_api2.herkulex import JogLedColor, get_angle, move_one
+from crab_api2.herkulex import HerkulexCommand, JogLedColor, get_angle, move_one
 from crab_api2.log import setup_logging
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
 from rclpy.executors import MultiThreadedExecutor
@@ -28,12 +29,12 @@ from zaraos_interfaces.srv import GetMotorState, LoadBridge
 # milliseconds, and rejects anything over 500 ms.
 TICK_SECONDS = 0.0112
 
-# Urchin reports GetAngle results on its debug stream as "RawTicket:<deg>".
-ANGLE_PREFIX = "RawTicket:"
-
 # The bridge_file parameter is loaded under this id; apps that leave
 # bridge_id unset (0) address its joints.
 DEFAULT_BRIDGE_ID = 0
+
+# Reaction code for GetAngle requests
+GET_ANGLE_OKAY_CODE = 45
 
 
 class Crab2Node(Node):
@@ -193,13 +194,43 @@ class Crab2Node(Node):
         """Ask Urchin for a joint's angle in degrees, or None on timeout."""
         command = get_angle(joint)
 
-        try:
-            ticket = self.crab.send(TicketType.ASYNCHRONOUS, [command])
-            self.get_logger().info(f"GetAngle sent as ticket #{ticket}")
-        except NoFreeTicketError:
-            self.get_logger().error("Urchin has no free ticket for move")
+        done = threading.Event()
+        angle = None
 
-        return None
+        # Callback for GetAngle reaction
+        def on_angle(event):
+            self.get_logger().info("on_angle callback")
+            nonlocal angle
+            angle = event.values[0]
+            done.set()
+
+        try:
+            ticket = self.crab.send(
+                TicketType.SEQUENTIAL,
+                [command],
+                [
+                    Reaction(
+                        joint,
+                        HerkulexCommand.GET_ANGLE,
+                        {GET_ANGLE_OKAY_CODE},
+                        on_angle,
+                    )
+                ],
+            )
+        except NoFreeTicketError:
+            self.get_logger().error("Urchin has no free ticket for GetAngle")
+            return None
+
+        self.get_logger().info(f"GetAngle sent as ticket #{ticket}. Awaiting reaction")
+        try:
+            if not done.wait(self.angle_timeout):
+                self.get_logger().warn(
+                    f"No GetAngle reaction within {self.angle_timeout} s"
+                )
+                return None
+            return angle
+        finally:
+            self.crab.close_ticket(ticket)
 
     def state_callback(
         self, request: GetMotorState.Request, response: GetMotorState.Response
