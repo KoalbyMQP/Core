@@ -222,11 +222,9 @@ class ProgressBar:
     def __init__(self, rect):
         self.rect    = pygame.Rect(rect)
         self.value   = 0.0   # 0.0 – 1.0
-        self._anim_t = 0.0
 
     def update(self, dt):
-        self._anim_t += dt
-        self._anim_t %= 2.0
+        pass   # no animation; kept so screens can call it every frame
 
     def draw(self, surf):
         draw_rounded_rect(surf, CARD_BG, self.rect, self.rect.h // 2)
@@ -234,13 +232,6 @@ class ProgressBar:
             fill_w = max(self.rect.h, int(self.rect.w * self.value))
             fill_r = pygame.Rect(self.rect.x, self.rect.y, fill_w, self.rect.h)
             draw_rounded_rect(surf, (90, 92, 108), fill_r, self.rect.h // 2)
-            # Shimmer
-            shimmer_x = self.rect.x + int(fill_w * (self._anim_t / 2.0))
-            shimmer_surf = pygame.Surface((40, self.rect.h), pygame.SRCALPHA)
-            for i in range(40):
-                a = int(60 * math.sin(math.pi * i / 40))
-                shimmer_surf.fill((220, 220, 230, a), (i, 0, 1, self.rect.h))
-            surf.blit(shimmer_surf, (shimmer_x - 20, self.rect.y))
 
 
 class OSKeyboard:
