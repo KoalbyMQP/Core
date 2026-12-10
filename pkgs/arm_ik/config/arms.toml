@@ -1,0 +1,66 @@
+# arm_ik configuration: the robot model, which links make each arm, and which crab motor
+# drives each joint. Lengths in millimetres, angles in degrees.
+#
+# Swap in another robot by pointing `urdf` at its URDF and naming its links and joints
+# below. The Driver Station's Setup page can do the same at runtime (until a restart).
+
+# Relative to this file. The 26-27 robot's URDF (Hardware-Parts @ baw-26-27,
+# mechanical/Simulation Files/test_master). Replace it with the redesigned arm's URDF when
+# it exists.
+urdf = "../urdf/test_master.urdf"
+
+[motion]
+# Each MotorMove covers this long. crab_api rejects moves over about 0.49 s.
+segment_seconds = 0.3
+# Fastest joint speed during a move (also the Driver Station's speed slider default).
+max_speed_deg_s = 45
+
+# UNVERIFIED MOTOR NUMBERS. They come from the Teensy firmware's arm order on Drivers @
+# swapping-station-develop (left 7, 6, 9, 14; right 11, 219, 8, 17) and may not match the
+# redesigned arm. Check each motor's printed number, sign and zero before turning dry_run off.
+# The URDF's arm limits are placeholders (+-1 rad); limits_deg narrows them where known.
+
+[[arm]]
+name = "left"
+base_link = "base_link-chest-head"
+tip_link = "left-wrist-link"
+# From the wrist link's origin to the point the IK places (the middle of the hand).
+tip_offset_mm = [0, 0, 0]
+
+  [[arm.joint]]
+  name = "left-pec-joint"
+  motor = 7
+
+  [[arm.joint]]
+  name = "left-shoulder-joint"
+  motor = 6
+
+  [[arm.joint]]
+  name = "left-elbow-joint"
+  motor = 9
+
+  [[arm.joint]]
+  name = "left-wrist-joint"
+  motor = 14
+
+[[arm]]
+name = "right"
+base_link = "base_link-chest-head"
+tip_link = "right-wrist-link"
+tip_offset_mm = [0, 0, 0]
+
+  [[arm.joint]]
+  name = "right-pec-joint"
+  motor = 11
+
+  [[arm.joint]]
+  name = "right-shoulder-joint"
+  motor = 219
+
+  [[arm.joint]]
+  name = "right-elbow-joint"
+  motor = 8
+
+  [[arm.joint]]
+  name = "right-wrist-joint"
+  motor = 17
