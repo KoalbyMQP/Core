@@ -1,5 +1,5 @@
 {
-  description = "ZaraOS Core: ROS 2 Humble + Python development shell";
+  description = "ZaraOS Core: ROS 2 Jazzy + Python development shell";
 
   inputs = {
     nix-ros-overlay.url = "github:lopsided98/nix-ros-overlay/master";
@@ -38,7 +38,7 @@
           overlays = [ nix-ros-overlay.overlays.default colconFix ];
         };
 
-        rosDistro = "humble";
+        rosDistro = "jazzy";
         ros = pkgs.rosPackages.${rosDistro};
 
         # Must be the interpreter ROS was built against, otherwise rclpy and
@@ -89,15 +89,15 @@
           propagatedBuildInputs = [ pyPkgs.pyserial ];
         };
 
-        # Crab API library v0.3.0.dev0 (with DBox support)
+        # Crab API library v0.4.0 (DBox support, runtime bridge loading)
         crab-api2-dbox = pyPkgs.buildPythonPackage rec {
           pname = "crab_api2";
-          version = "0.3.0.dev0";
+          version = "0.4.0";
           format = "wheel";
           src = pkgs.fetchurl {
             url =
             "https://github.com/KoalbyMQP/Urchin-Framework/releases/download/crab-api/${pname}-${version}-py3-none-any.whl";
-            sha256 = "865b27e1d76cc6e7f80288790ffc76e1d1676a77336902fffdae932af0c14323";
+            sha256 = "ccfcb72afc166ef78dc2ca1fff0d282b24a40733be99e8f4f6dfafff06271a8e";
           };
           propagatedBuildInputs = [ pyPkgs.pyserial pyPkgs.tomli ];
         };
