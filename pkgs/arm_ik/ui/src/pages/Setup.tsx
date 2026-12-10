@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { api, type ArmConfig, type Config, type ConfigJoint, type Model, type UrdfInfo } from "../api";
+import { api, type ArmConfig, type Config, type ConfigJoint, type Model, type Storage, type UrdfInfo } from "../api";
 import styles from "../arm.module.css";
 import { Banner, Button, cx, Section } from "../components/ui";
 import ui from "../ui.module.css";
@@ -7,9 +7,16 @@ import type { AppPageProps } from "../zara";
 
 /*
  * Point the app at a robot: load a URDF, say which links make each arm, and which motor drives
- * each joint. Applying it replaces the running configuration until the app restarts; the TOML
- * at the bottom is the same thing to commit as config/arms.toml.
+ * each joint. Applying it replaces the running configuration and saves it on the robot with
+ * its URDF, so nothing has to be rebuilt. The TOML at the bottom is the same thing as a file,
+ * for changing what the app ships with (config/arms.toml).
  */
+
+const SOURCE: Record<Storage["source"], string> = {
+  saved: "saved on the robot",
+  shipped: "shipped with the app",
+  unsaved: "not saved, lasts until the app restarts",
+};
 
 type ChainJoint = NonNullable<UrdfInfo["chain"]>[number];
 type ArmDraft = ArmConfig & { chain: ChainJoint[] | null; chainError: string | null };
@@ -35,7 +42,8 @@ export default function Setup({ services }: AppPageProps) {
   const [motion, setMotion] = useState<Config["motion"]>({ segment_seconds: 0.3, max_speed_deg_s: 45 });
   const [error, setError] = useState<string | null>(null);
   const [applied, setApplied] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"apply" | "reset" | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
 
   // Start from the running configuration.
   useEffect(() => {
@@ -100,18 +108,41 @@ export default function Setup({ services }: AppPageProps) {
   const config = { motion, arms: arms.map(({ chain: _c, chainError: _e, ...a }) => a) };
 
   async function apply() {
-    setBusy(true);
+    setBusy("apply");
     setError(null);
     setApplied(null);
     try {
       const m = await client.configure(config, urdf?.text, urdf?.name);
       setModel(m);
       setUrdf(null);
-      setApplied(`Running with ${m.urdf_name}: ${m.arms.map((a) => `${a.name} (${a.joints.length} joints)`).join(", ")}.`);
+      const running = `Running with ${m.urdf_name}: ${m.arms.map((a) => `${a.name} (${a.joints.length} joints)`).join(", ")}.`;
+      // An unsaved configuration is shown by the warning under the header, not as a success.
+      setApplied(m.storage.source === "saved" ? `${running} Saved on the robot.` : running);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
-      setBusy(false);
+      setBusy(null);
+    }
+  }
+
+  async function reset() {
+    setBusy("reset");
+    setConfirmReset(false);
+    setError(null);
+    setApplied(null);
+    try {
+      const m = await client.resetConfig();
+      const i = await client.inspectUrdf("");
+      setModel(m);
+      setInfo(i);
+      setUrdf(null);
+      setMotion(m.config.motion);
+      setArms(await Promise.all(m.config.arms.map((a) => withChain(a, ""))));
+      setApplied(`Running the configuration shipped with the app (${m.urdf_name}).`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(null);
     }
   }
 
@@ -135,15 +166,30 @@ export default function Setup({ services }: AppPageProps) {
         <div className={ui.stack}>
           <h1 className={ui.title}>Setup</h1>
           <p className={cx(ui.small, ui.subtle)}>
-            Any URDF works: pick the link each arm starts from and its hand link, then map joints to motors. Applying lasts
-            until the app restarts; copy the TOML below into <code>config/arms.toml</code> to keep it.
+            Any URDF works: pick the link each arm starts from and its hand link, then map joints to motors. Applying saves
+            the configuration and its URDF on the robot, so it is still there after a restart.
           </p>
         </div>
       </header>
 
+      {model.storage.error && (
+        <Banner
+          variant="error"
+          role="alert"
+          title={model.storage.source === "unsaved" ? "This configuration isn't saved" : "The saved configuration wasn't loaded"}
+          description={
+            model.storage.source === "unsaved"
+              ? `${model.storage.error} It runs until the app restarts.`
+              : model.storage.error
+          }
+        />
+      )}
+
       <Section
         title="Robot model"
-        description={urdf ? `New: ${urdf.name} (not applied yet)` : `Running: ${model.urdf_name}`}
+        description={
+          urdf ? `New: ${urdf.name} (not applied yet)` : `Running: ${model.urdf_name} (${SOURCE[model.storage.source]})`
+        }
       >
         <div className={styles.actions}>
           <label className={styles.fileButton}>
@@ -352,12 +398,37 @@ export default function Setup({ services }: AppPageProps) {
       {applied && <Banner role="note" title="Applied" description={applied} />}
 
       <div className={styles.actions}>
-        <Button variant="primary" size="lg" onClick={apply} loading={busy} disabled={!arms.length}>
-          Apply
+        <Button variant="primary" size="lg" onClick={apply} loading={busy === "apply"} disabled={!arms.length || busy === "reset"}>
+          Apply and save
         </Button>
       </div>
 
-      <Section title="As TOML" description="Paste into config/arms.toml (and commit the URDF next to it) to make this the default.">
+      {(model.storage.source !== "shipped" || model.storage.error) && (
+        <Section
+          title="Shipped configuration"
+          description="Forget what was applied here and run the configuration built into the app. Stops any move."
+        >
+          <div className={styles.actions}>
+            {confirmReset ? (
+              <>
+                <Button variant="destructive" onClick={reset}>
+                  Forget the saved configuration
+                </Button>
+                <Button onClick={() => setConfirmReset(false)}>Keep it</Button>
+              </>
+            ) : (
+              <Button variant="destructive" onClick={() => setConfirmReset(true)} loading={busy === "reset"} disabled={busy === "apply"}>
+                Reset to shipped…
+              </Button>
+            )}
+          </div>
+        </Section>
+      )}
+
+      <Section
+        title="As TOML"
+        description="The same configuration as a file. Only needed to change what the app ships with: paste it into config/arms.toml and commit the URDF next to it."
+      >
         <textarea className={styles.toml} readOnly value={toToml(config, urdf?.name ?? model.urdf_name)} rows={14} />
       </Section>
     </div>

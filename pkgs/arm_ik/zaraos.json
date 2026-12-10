@@ -7,5 +7,8 @@
   "env": {
     "ROS_DOMAIN_ID": "42",
     "RMW_IMPLEMENTATION": "rmw_cyclonedds_cpp"
-  }
+  },
+  "volumes": [
+    "/data/arm_ik:/var/lib/arm_ik"
+  ]
 }

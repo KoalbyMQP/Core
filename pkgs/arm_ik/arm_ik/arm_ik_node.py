@@ -1,8 +1,12 @@
 """arm_ik: move an arm by telling it where the hand should go.
 
-The app reads a URDF and an arm configuration (config/arms.toml), solves inverse kinematics
-for any chain in that URDF, and drives the arm's motors through crab_api (/motor/move),
-with its own bridge loaded through /motor/load_bridge.
+The app reads a URDF and an arm configuration, solves inverse kinematics for any chain in
+that URDF, and drives the arm's motors through crab_api (/motor/move), with its own bridge
+loaded through /motor/load_bridge.
+
+The configuration is the one last applied from the Driver Station (`configure`), which is
+saved with its URDF in `state_dir` and read back at every start. Until someone applies one,
+it is the one shipped in the image (config/arms.toml).
 
 The Driver Station talks to it through zara_commands (see README.md for every command).
 Positions are millimetres and angles are degrees, in the frame of each arm's base link.
@@ -31,9 +35,12 @@ from .config import (
     ConfigError,
     bridge_toml,
     build_arms,
+    clear_saved,
     config_from_dict,
     config_to_dict,
     load_config,
+    load_saved,
+    save_config,
 )
 from .kinematics import (
     ORIENTATION_MODES,
@@ -47,13 +54,19 @@ from .motion import Runner, plan
 
 TELEMETRY_HZ = 10
 STATE_TIMEOUT_S = 0.5
+# Where the applied configuration is kept. In the image this directory exists only when a
+# volume is mounted there (zaraos.json mounts the robot's /data/arm_ik), which is what lets
+# the configuration outlive the container.
+DEFAULT_STATE_DIR = "/var/lib/arm_ik"
 
 
 class ArmIKNode(Node):
     def __init__(self):
         super().__init__("arm_ik")
         default_config = os.path.join(get_package_share_directory("arm_ik"), "config", "arms.toml")
-        config_file = self.declare_parameter("config_file", default_config).value
+        self.config_file = self.declare_parameter("config_file", default_config).value
+        # Empty turns saving off: every start then uses config_file.
+        self.state_dir = self.declare_parameter("state_dir", DEFAULT_STATE_DIR).value or None
 
         self.lock = threading.RLock()
         self.dry_run = True
@@ -68,9 +81,14 @@ class ArmIKNode(Node):
         self.bridge_pending = False
         self.last_move: dict | None = None
 
-        self._apply_config(load_config(config_file))
+        # "saved": the running configuration is on disk and comes back after a restart.
+        # "shipped": it is the image's config_file. "unsaved": it was applied but couldn't
+        # be saved, so it lasts until the app restarts (storage_error says why).
+        self.config_source = "shipped"
+        self.storage_error: str | None = None
+        loaded_from = self._load_startup_config()
         self.get_logger().info(
-            f"Loaded {config_file}: URDF {self.config.urdf_name}, arms "
+            f"Loaded {loaded_from}: URDF {self.config.urdf_name}, arms "
             + ", ".join(a.name for a in self.arms.values())
         )
 
@@ -89,6 +107,7 @@ class ArmIKNode(Node):
             self.read_motors,
             self.inspect_urdf,
             self.configure,
+            self.reset_config,
         ):
             zc.command()(fn)
         zc.control(name="dry_run", default=True)(self._dry_run_control)
@@ -140,6 +159,7 @@ class ArmIKNode(Node):
                 ],
                 "arms": [a.describe() for a in self.arms.values()],
                 "config": config_to_dict(self.config),
+                "storage": {"source": self.config_source, "error": self.storage_error},
             }
 
     def state(self):
@@ -309,7 +329,8 @@ class ArmIKNode(Node):
         """Replace the arm configuration (and optionally the URDF). Stops any move first.
 
         config has the same shape as config/arms.toml: {"arms": [...], "motion": {...}}.
-        The new configuration lasts until the app restarts.
+        The new configuration is saved with its URDF and used again after a restart. If it
+        can't be saved it still applies, until the app restarts; the reply's `storage` says so.
         """
         with self.lock:
             text = urdf if urdf is not None else self.config.urdf_text
@@ -321,10 +342,70 @@ class ArmIKNode(Node):
             raise ValueError(str(e)) from None
         self.runner.stop()
         self._apply_config(new)
-        self.get_logger().info(f"Configuration replaced: URDF {name}, arms {', '.join(self.arms)}")
+        self._save(new)
+        self.get_logger().info(
+            f"Configuration replaced ({self.config_source}): URDF {name}, "
+            f"arms {', '.join(self.arms)}"
+        )
+        return self.model()
+
+    def reset_config(self):
+        """Forget the saved configuration and run the one shipped with the app again."""
+        try:
+            shipped = load_config(self.config_file)
+            build_arms(shipped)  # validate before removing or stopping anything
+        except (ConfigError, URDFError) as e:
+            raise ValueError(f"the shipped configuration can't be used: {e}") from None
+        if self.state_dir:
+            try:
+                clear_saved(self.state_dir)
+            except OSError as e:
+                raise RuntimeError(
+                    f"couldn't remove the saved configuration: {e.strerror or e}"
+                ) from None
+        self.runner.stop()
+        self._apply_config(shipped)
+        with self.lock:
+            self.config_source = "shipped"
+            self.storage_error = None
+        self.get_logger().info(f"Configuration reset to {self.config_file}")
         return self.model()
 
     # Internals --------------------------------------------------------------------------
+
+    def _load_startup_config(self) -> str:
+        """Apply the saved configuration, or the shipped one. Returns where it came from."""
+        if self.state_dir:
+            try:
+                saved = load_saved(self.state_dir)
+                if saved is not None:
+                    self._apply_config(saved)
+                    self.config_source = "saved"
+                    return f"the configuration saved in {self.state_dir}"
+            except (ConfigError, URDFError) as e:
+                # Don't refuse to start over a bad save: run the shipped one and say why.
+                self.storage_error = (
+                    f"The saved configuration couldn't be used, so the shipped one is running: {e}"
+                )
+                self.get_logger().error(self.storage_error)
+        self._apply_config(load_config(self.config_file))
+        return self.config_file
+
+    def _save(self, config: Config):
+        """Keep a configuration for the next start. A failure is reported, not raised."""
+        if not self.state_dir:
+            source, error = "unsaved", "Saving is turned off (state_dir is empty)."
+        else:
+            try:
+                save_config(config, self.state_dir)
+                source, error = "saved", None
+            except OSError as e:
+                source = "unsaved"
+                error = f"Couldn't save to {self.state_dir}: {e.strerror or e}."
+                self.get_logger().warn(error)
+        with self.lock:
+            self.config_source = source
+            self.storage_error = error
 
     def _apply_config(self, config: Config):
         urdf, arms = build_arms(config)

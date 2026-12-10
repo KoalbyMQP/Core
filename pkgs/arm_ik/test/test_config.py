@@ -2,7 +2,16 @@ from pathlib import Path
 
 import pytest
 
-from arm_ik.config import ConfigError, bridge_toml, build_arms, config_from_dict, load_config
+from arm_ik.config import (
+    ConfigError,
+    bridge_toml,
+    build_arms,
+    clear_saved,
+    config_from_dict,
+    load_config,
+    load_saved,
+    save_config,
+)
 
 CONFIG_DIR = Path(__file__).resolve().parent.parent / "config"
 
@@ -74,3 +83,35 @@ def test_bad_configs():
         config_from_dict({"arms": [{**base, "joints": [{"name": "x", "motor": 300}]}]}, urdf, "u")
     with pytest.raises(ConfigError):
         config_from_dict({"arms": []}, urdf, "u")
+
+
+def test_saved_config_round_trip(tmp_path):
+    assert load_saved(tmp_path) is None
+    config = load_config(CONFIG_DIR / "arms_v6.toml")
+    config.arms[0].joints[0].sign = -1.0
+    config.arms[0].joints[1].limits_deg = (-20.0, 35.0)
+    config.arms[0].joints[2].motor = None
+    config.motion.max_speed_deg_s = 30.0
+    save_config(config, tmp_path)
+    assert load_saved(tmp_path) == config
+    # A second save replaces the first, and leaves nothing else behind.
+    config.arms.pop()
+    save_config(config, tmp_path)
+    assert load_saved(tmp_path) == config
+    assert [p.name for p in tmp_path.iterdir()] == ["config.json"]
+    clear_saved(tmp_path)
+    clear_saved(tmp_path)
+    assert load_saved(tmp_path) is None
+
+
+def test_saved_config_problems(tmp_path):
+    config = load_config(CONFIG_DIR / "arms.toml")
+    # No directory, no save: the caller reports it instead of saving somewhere temporary.
+    with pytest.raises(OSError):
+        save_config(config, tmp_path / "missing")
+    assert load_saved(tmp_path / "missing") is None
+    bad = ["{not json", "[]", '{"config": {"arms": []}}', '{"urdf": "<robot/>", "config": 3}']
+    for text in bad:
+        (tmp_path / "config.json").write_text(text)
+        with pytest.raises(ConfigError):
+            load_saved(tmp_path)

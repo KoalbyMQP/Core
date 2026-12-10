@@ -63,12 +63,20 @@ export type Config = {
   arms: ArmConfig[];
 };
 
+/**
+ * Where the running configuration lives. "saved": on the robot, so it comes back after a
+ * restart. "shipped": the one built into the app. "unsaved": applied but not saved (`error`
+ * says why), so it lasts until the app restarts.
+ */
+export type Storage = { source: "saved" | "shipped" | "unsaved"; error: string | null };
+
 export type Model = {
   urdf_name: string;
   root: string | null;
   tree: TreeJoint[];
   arms: ArmInfo[];
   config: Config;
+  storage: Storage;
 };
 
 export type Pose = { tip_mm: [number, number, number]; tip_rpy_deg: [number, number, number] };
@@ -160,6 +168,7 @@ export function api(services: AppServices) {
       call<UrdfInfo>("inspect_urdf", { urdf, base_link, tip_link }),
     configure: (config: { arms: ArmConfig[]; motion: Config["motion"] }, urdf?: string, urdf_name?: string) =>
       call<Model>("configure", { config: config as unknown as JsonValue, urdf, urdf_name }),
+    resetConfig: () => call<Model>("reset_config"),
     setDryRun: (value: boolean) => services.setControl("dry_run", value),
     setSpeed: (value: number) => services.setControl("speed_deg_s", value),
   };

@@ -2,7 +2,8 @@
 
 The file is TOML (see config/arms.toml). The same structure comes in as JSON from the
 Driver Station when someone loads a new URDF there (`configure` command), so both paths go
-through `config_from_dict`.
+through `config_from_dict`. A configuration set that way is saved with its URDF
+(`save_config`) and read back at the next start (`load_saved`).
 
 Angles in the configuration are degrees and lengths are millimetres, since that's what the
 people editing it measure in. The kinematics underneath use radians and metres.
@@ -11,7 +12,9 @@ people editing it measure in. The kinematics underneath use radians and metres.
 from __future__ import annotations
 
 import dataclasses
+import json
 import math
+import os
 import tomllib
 from pathlib import Path
 from typing import Any
@@ -234,6 +237,58 @@ def load_config(path: str | Path) -> Config:
     except OSError as e:
         raise ConfigError(f"can't read the URDF {urdf_path}: {e.strerror}") from None
     return config_from_dict(data, urdf_text, urdf_path.name)
+
+
+SAVED_FILE = "config.json"
+
+
+def save_config(config: Config, directory: str | Path) -> Path:
+    """Write a configuration and its URDF to `directory`, for `load_saved` at the next start.
+
+    One file holds both, and it is replaced in one step, so a restart never finds a
+    configuration without the URDF it was written for. The directory must exist: creating
+    it inside a container would report a save that is lost with the container.
+    """
+    path = Path(directory) / SAVED_FILE
+    saved = {
+        "urdf_name": config.urdf_name,
+        "urdf": config.urdf_text,
+        "config": config_to_dict(config),
+    }
+    text = json.dumps(saved, indent=1)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
+    return path
+
+
+def load_saved(directory: str | Path) -> Config | None:
+    """The configuration `save_config` wrote to `directory`, or None if there is none."""
+    path = Path(directory) / SAVED_FILE
+    try:
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return None
+    except OSError as e:
+        raise ConfigError(f"can't read {path}: {e.strerror}") from None
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError as e:
+        raise ConfigError(f"{path}: {e}") from None
+    if not isinstance(data, dict) or not isinstance(data.get("urdf"), str):
+        raise ConfigError(f"{path}: not a saved arm_ik configuration")
+    name = data.get("urdf_name")
+    return config_from_dict(
+        data.get("config"), data["urdf"], name if isinstance(name, str) and name else "saved.urdf"
+    )
+
+
+def clear_saved(directory: str | Path) -> None:
+    """Forget the saved configuration, so the next start uses the shipped one."""
+    try:
+        (Path(directory) / SAVED_FILE).unlink()
+    except FileNotFoundError:
+        pass
 
 
 def config_from_dict(data: dict[str, Any], urdf_text: str, urdf_name: str) -> Config:
