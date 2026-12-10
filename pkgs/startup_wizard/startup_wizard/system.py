@@ -215,5 +215,5 @@ def write_robot_config(name):
 
 def finalize_setup():
     os.makedirs(DATA_CONFIG_DIR, exist_ok=True)
-    os.makedirs(os.path.dirname(SETUP_DONE_FLAG, exist_ok=True))
+    os.makedirs(os.path.dirname(SETUP_DONE_FLAG), exist_ok=True)
     open(SETUP_DONE_FLAG, "w").close()

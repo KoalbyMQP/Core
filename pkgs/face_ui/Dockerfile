@@ -16,7 +16,7 @@ RUN apt-get update && \
 RUN /bin/bash -c "source /opt/ros/humble/setup.bash && \
     if [ ! -f /etc/ros/rosdep/sources.list.d/20-default.list ]; then rosdep init; fi && \
     rosdep update && \
-    rosdep install --from-paths src --ignore-src -r -y && \
+    rosdep install --from-paths src/face_ui src/zaraos_interfaces --ignore-src -r -y && \
     colcon build --packages-up-to face_ui && \
     rm -rf build log"
 

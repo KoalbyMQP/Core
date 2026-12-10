@@ -12,7 +12,7 @@ The wizard does not pull container images: Cortex pulls every package in `requir
 4. **WiFi Password** -- enter password for selected network
 5. **Connecting** -- connect to WiFi, verify internet
 6. **Pair** -- show the IP address and a Cortex pairing code for the Driver Station
-7. **Done** -- setup complete, writes `/data/.setup-done`
+7. **Done** -- setup complete, writes `/run/zaraos/.setup-done`
 
 The wizard only runs when `/run/zaraos/.setup-done` does NOT exist.
 
