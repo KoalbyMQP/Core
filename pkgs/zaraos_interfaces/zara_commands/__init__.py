@@ -125,6 +125,13 @@ def dispatch(name, args):
         result = fn(*bound.args, **bound.kwargs)
     except Exception as e:  # noqa: BLE001 - report any handler failure to the caller
         return _reply(500, False, error="%s: %s" % (type(e).__name__, e), t0=t0)
+    try:
+        # json.dumps writes NaN and Infinity by default, and they aren't JSON: cortex and
+        # the Driver Station can't read a reply holding one, and fail without saying why.
+        json.dumps(result, allow_nan=False)
+    except (TypeError, ValueError) as e:
+        return _reply(500, False, error="%s returned a result that isn't JSON: %s" % (name, e),
+                      t0=t0)
     return _reply(200, True, result=result, t0=t0)
 
 

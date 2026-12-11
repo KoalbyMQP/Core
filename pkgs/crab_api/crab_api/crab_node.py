@@ -1,5 +1,6 @@
 """ROS interface to the Urchin motor controller via the Crab API."""
 
+import math
 import os
 import queue
 import threading
@@ -134,6 +135,13 @@ class CrabNode(Node):
         if angle is None:
             response.success = False
             response.message = f"No angle reported for {joint}"
+            self.get_logger().warn(response.message)
+            return response
+        # float() parses "nan" from the debug stream. That is no angle either: say
+        # so rather than hand callers a NaN position.
+        if not math.isfinite(angle):
+            response.success = False
+            response.message = f"Urchin reported {angle} as the angle of {joint}"
             self.get_logger().warn(response.message)
             return response
 

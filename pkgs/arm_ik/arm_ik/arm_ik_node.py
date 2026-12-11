@@ -279,6 +279,14 @@ class ArmIKNode(Node):
                 raise RuntimeError(f"no answer from /motor/state for {m.motor_joint}")
             if not res.success:
                 raise RuntimeError(f"/motor/state for {m.motor_joint}: {res.message or 'failed'}")
+            # crab has reported NaN as a successful reading. Taken as the arm's pose it would
+            # put NaN in every state reply, which isn't JSON, so no Driver Station could read
+            # the state again until a restart.
+            if not math.isfinite(res.position):
+                raise RuntimeError(
+                    f"/motor/state for {m.motor_joint}: the motor reported no angle "
+                    f"({res.position})"
+                )
             motors[m.motor_joint] = res.position
         q = []
         for j, m, held in zip(a.chain.joints, a.maps, a.chain.lower):

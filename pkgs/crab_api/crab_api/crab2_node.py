@@ -2,6 +2,7 @@
 
 import dataclasses
 import logging
+import math
 import os
 import threading
 from pathlib import Path
@@ -252,6 +253,13 @@ class Crab2Node(Node):
         if angle is None:
             response.success = False
             response.message = f"No angle reported for {joint}"
+            self.get_logger().warn(response.message)
+            return response
+        # Urchin can answer GetAngle with NaN under its okay code. That is no angle
+        # either: say so rather than hand callers a NaN position.
+        if not math.isfinite(angle):
+            response.success = False
+            response.message = f"Urchin reported {angle} as the angle of {joint}"
             self.get_logger().warn(response.message)
             return response
 

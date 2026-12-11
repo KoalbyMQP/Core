@@ -44,7 +44,9 @@ class Hub:
     def publish(self, key, value):
         if not isinstance(key, str) or not key:
             raise ValueError("telemetry key must be a non-empty string")
-        json.dumps(value)  # fail fast in the app, not later in the stream
+        # Fail fast in the app, not later in the stream. NaN and Infinity aren't JSON: a
+        # viewer drops the whole batch that holds one.
+        json.dumps(value, allow_nan=False)
         with self._lock:
             self._latest[key] = value
             subs = list(self._subs)
