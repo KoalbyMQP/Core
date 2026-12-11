@@ -53,7 +53,9 @@ from .kinematics import (
 from .motion import Runner, plan
 
 TELEMETRY_HZ = 10
-STATE_TIMEOUT_S = 0.5
+# The longest reading one arm's motors may take, all its joints together. Keep it under the
+# 5 s Cortex allows a command, and above crab_api's angle_timeout (0.5 s for each joint).
+STATE_TIMEOUT_S = 4
 # Where the applied configuration is kept. In the image this directory exists only when a
 # volume is mounted there (zaraos.json mounts the robot's /data/arm_ik), which is what lets
 # the configuration outlive the container.
@@ -265,11 +267,14 @@ class ArmIKNode(Node):
         if bridge_id is None:
             raise RuntimeError(f"the bridge isn't loaded yet ({self.bridge_status})")
         motors = {}
+        # One budget for the whole read, not one per joint: several slow joints would
+        # otherwise outlast Cortex, which answers for us without naming the joint.
+        deadline = time.monotonic() + STATE_TIMEOUT_S
         for m in a.maps:
             if m.motor is None:
                 continue
             req = GetMotorState.Request(joint_name=m.motor_joint, bridge_id=bridge_id)
-            res = _call(self.state_client, req, STATE_TIMEOUT_S)
+            res = _call(self.state_client, req, max(0.0, deadline - time.monotonic()))
             if res is None:
                 raise RuntimeError(f"no answer from /motor/state for {m.motor_joint}")
             if not res.success:
